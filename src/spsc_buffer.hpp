@@ -1,41 +1,39 @@
 #include <cstddef>
 #include <array> 
 #include <memory> 
-#include <optional> 
-#include <utility> 
+#include <atomic> 
 
 #include <new> 
 template <typename T, std::size_t Capacity> 
 class SPSCBuffer {
     public: 
-        template <typename... Args> 
-        bool emplace_back(Args&&... args) {
-            if (m_size >= Capacity)
+        bool push_back(const T& value) {
+            if (m_size.load(std::memory_order_acquire) >= Capacity)
                 return false; 
             
-            m_size++; 
-            std::construct_at(reinterpret_cast<T*>(&m_buffer[m_tail * sizeof(T)]), std::forward<Args>(args)...); 
-            // std::forward to preserve value cateogry of arguments 
-            m_tail ++; 
+            m_size.fetch_add(1, std::memory_order_release); 
+            m_buffer[m_tail] = value; 
+            m_tail++; 
             m_tail %= Capacity; 
             return true; 
         } 
 
         std::optional<T> pop_front() {
             size_t new_head = ((m_head + 1) % Capacity);
-            if (m_size == 0)
+            if (m_size.load(std::memory_order_acquire) == 0)
                 return std::nullopt; 
             
-            m_size--; 
-            T* p = std::launder(reinterpret_cast<T*>(&m_buffer[m_head * sizeof(T)]));
-            T res = std::move(*p);
-            std::destroy_at(p);
-            m_head = new_head;
-            return res;
+            m_size.fetch_sub(1, std::memory_order_release); 
+            T res = m_buffer[m_head];
+            m_head = new_head; 
+            return res; 
         }
+
+        size_t size() const {return m_size;}
+
     private: 
-        alignas(T) std::byte m_buffer[sizeof(T) * Capacity]; 
+        std::array<T, Capacity> m_buffer; 
         size_t m_head{}; // index of head 
         size_t m_tail{}; // index of tail 
-        size_t m_size{}; 
+        std::atomic<size_t> m_size{}; 
 };
