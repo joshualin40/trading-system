@@ -10,7 +10,7 @@ enable_testing()
 if (BUILD_TESTING)
     add_subdirectory(external/googletest)
     add_executable(trading_system_test
-        tests/spsc_buffer_test.cpp
+        tests/mpmc_buffer_test.cpp
     )
     target_link_libraries(trading_system_test gtest_main)
     include(GoogleTest)
